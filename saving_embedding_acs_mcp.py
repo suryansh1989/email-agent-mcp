@@ -56,8 +56,8 @@ async def test_connection(
     try:
         result = await service.test_connection(
             api_endpoint=api_endpoint,
-            api_key=_secret_value(api_key),
             index_name=index_name,
+            api_key=_secret_value(api_key),
             timeout_seconds=timeout_seconds,
         )
         return fit_result({"status": "success", **result})
@@ -109,9 +109,9 @@ async def list_resources(
     try:
         result = await service.list_resources(
             api_endpoint=api_endpoint,
+            index_name=index_name,
             api_key=_secret_value(api_key),
             resource_type=resource_type,
-            index_name=index_name,
             limit=limit,
             offset=offset,
             response_format=response_format,
@@ -169,10 +169,10 @@ async def get_resource(
     try:
         result = await service.get_resource(
             api_endpoint=api_endpoint,
+            index_name=index_name,
             api_key=_secret_value(api_key),
             resource_type=resource_type,
             resource_id=resource_id,
-            index_name=index_name,
             id_field=id_field,
             response_format=response_format,
             access_filter=access_filter,

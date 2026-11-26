@@ -319,7 +319,7 @@ async def test_search_failure_envelope_when_service_raises() -> None:
 
 
 @pytest.mark.asyncio
-async def test_create_resource_success_envelope() -> None:
+async def test_create_resource_success_envelope_and_service_call() -> None:
     service_result: dict[str, Any] = {
         "action": "mergeOrUpload",
         "resource_type": "document",
@@ -358,6 +358,73 @@ async def test_create_resource_success_envelope() -> None:
         resource_type="document",
         document={"id": "doc-1", "title": "A document"},
         action="mergeOrUpload",
+        id_field="id",
+        timeout_seconds=30,
+    )
+
+
+@pytest.mark.asyncio
+async def test_create_resource_failure_envelope_when_service_raises() -> None:
+    with patch.object(
+        tools.service,
+        "create_resource",
+        new=AsyncMock(side_effect=ValueError("document must include key field")),
+    ):
+        result = await tools.create_resource(
+            api_endpoint="https://example.search.windows.net",
+            index_name="knowledge-index",
+            api_key=SecretStr("test-secret"),
+            resource_type="document",
+            document={"title": "Missing id"},
+            action="mergeOrUpload",
+            id_field="id",
+            timeout_seconds=30,
+        )
+
+    assert result["status"] == "failed"
+    assert "Azure AI Search operation failed" in result["message"]
+    assert "document must include key field" in result["message"]
+    assert "datasource parameters" in result["message"]
+
+
+@pytest.mark.asyncio
+async def test_delete_resource_success_envelope_and_service_call() -> None:
+    service_result: dict[str, Any] = {
+        "action": "delete",
+        "resource_type": "chunk",
+        "key": "chunk-1",
+        "succeeded": True,
+        "result_count": 1,
+    }
+
+    with patch.object(
+        tools.service,
+        "delete_resource",
+        new=AsyncMock(return_value=service_result),
+    ) as mocked:
+        result = await tools.delete_resource(
+            api_endpoint="https://example.search.windows.net",
+            index_name="knowledge-index",
+            api_key=SecretStr("test-secret"),
+            resource_type="chunk",
+            resource_id="chunk-1",
+            id_field="id",
+            timeout_seconds=30,
+        )
+
+    assert result["status"] == "success"
+    assert result["action"] == "delete"
+    assert result["resource_type"] == "chunk"
+    assert result["key"] == "chunk-1"
+    assert result["succeeded"] is True
+    assert result["result_count"] == 1
+
+    mocked.assert_awaited_once_with(
+        api_endpoint="https://example.search.windows.net",
+        index_name="knowledge-index",
+        api_key="test-secret",
+        resource_type="chunk",
+        resource_id="chunk-1",
         id_field="id",
         timeout_seconds=30,
     )
