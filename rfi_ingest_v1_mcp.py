@@ -438,49 +438,11 @@ async def upsert_catalog_row(
 
 
 @mcp.tool(
-    name="deactivate_document",
-    title="Deactivate Document",
-    description=(
-        "Marks Azure AI Search rows for one document inactive without deleting them. "
-        "Use to retire a source document while preserving indexed metadata."
-    ),
-)
-async def deactivate_document(
-    search_endpoint: str = Field(..., description="Supplied by the platform; omit."),
-    search_api_key: SecretStr = Field(
-        ...,
-        description="Supplied by the platform; omit.",
-        json_schema_extra=_SECRET_SCHEMA,
-    ),
-    document_id: str = Field(..., description="Document id whose rows are retired."),
-    search_index_name: str = Field(
-        "rfi-articles", description="Supplied by the platform; omit."
-    ),
-    search_api_version: str = Field(
-        "2024-07-01", description="Supplied by the platform; omit."
-    ),
-    timeout_seconds: int = Field(30, description="Request timeout in seconds."),
-) -> dict[str, Any]:
-    try:
-        result = await service.deactivate_document(
-            search_endpoint=search_endpoint,
-            search_index_name=search_index_name,
-            search_api_version=search_api_version,
-            search_api_key=search_api_key.get_secret_value(),
-            document_id=document_id,
-            timeout_seconds=timeout_seconds,
-        )
-        return _success(result)
-    except Exception as exc:
-        return _error(exc)
-
-
-@mcp.tool(
     name="delete_document_rows",
     title="Delete Document Rows",
     description=(
-        "Deletes or deactivates Azure AI Search rows for one document from the RFI index. "
-        "Use when a source document should be removed from active search results."
+        "Deactivates or hard-deletes all Azure AI Search rows for one document id. "
+        "Use to remove catalog and chunk rows when source content is withdrawn or reingested."
     ),
 )
 async def delete_document_rows(
@@ -490,24 +452,24 @@ async def delete_document_rows(
         description="Supplied by the platform; omit.",
         json_schema_extra=_SECRET_SCHEMA,
     ),
-    document_id: str = Field(..., description="Document id whose rows are removed."),
+    document_id: str = Field(..., description="Document id whose rows are changed."),
     search_index_name: str = Field(
         "rfi-articles", description="Supplied by the platform; omit."
     ),
     search_api_version: str = Field(
         "2024-07-01", description="Supplied by the platform; omit."
     ),
-    hard_delete: bool = Field(False, description="Physically delete rows when true."),
-    batch_size: int = Field(100, description="Rows to process per batch."),
+    hard_delete: bool = Field(False, description="Delete rows instead of deactivating."),
+    batch_size: int = Field(100, description="Rows changed per request."),
     timeout_seconds: int = Field(30, description="Request timeout in seconds."),
 ) -> dict[str, Any]:
     try:
         result = await service.delete_document_rows(
             search_endpoint=search_endpoint,
-            search_index_name=search_index_name,
-            search_api_version=search_api_version,
             search_api_key=search_api_key.get_secret_value(),
             document_id=document_id,
+            search_index_name=search_index_name,
+            search_api_version=search_api_version,
             hard_delete=hard_delete,
             batch_size=batch_size,
             timeout_seconds=timeout_seconds,

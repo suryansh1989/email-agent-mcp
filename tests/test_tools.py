@@ -18,7 +18,7 @@ import rfi_ingest_v1_mcp as tools
 
 
 class ServiceDouble:
-    """Dynamic async service mock that supports any adapter service method."""
+    """Dynamic async service mock that records awaited service calls."""
 
     def __init__(
         self,
@@ -78,8 +78,10 @@ def _argument_for(name: str) -> Any:
         "department": "Engineering",
         "authority": "Knowledge Management",
         "include_inactive": False,
+        "hard_delete": False,
         "offset": 0,
         "limit": 2,
+        "batch_size": 10,
         "response_format": "concise",
         "max_chars": 1000,
         "max_text_chars": 1000,
@@ -103,6 +105,7 @@ def _argument_for(name: str) -> Any:
         return False
     if (
         name.endswith("_seconds")
+        or name.endswith("_size")
         or name.startswith("max_")
         or name in {"offset", "limit", "cursor", "top", "skip"}
     ):
@@ -130,18 +133,20 @@ def _kwargs_for(tool_func: Callable[..., Any]) -> dict[str, Any]:
     }
 
 
-PLANNED_TOOL_CASES: list[tuple[str, Callable[..., Any]]] = [
+ALL_TOOL_CASES: list[tuple[str, Callable[..., Any]]] = [
     ("create_resource", tools.create_resource),
     ("delete_document_rows", tools.delete_document_rows),
     ("embed_text", tools.embed_text),
     ("get_resource", tools.get_resource),
     ("list_resources", tools.list_resources),
+    ("search", tools.search),
+    ("test_connection", tools.test_connection),
     ("upsert_catalog_row", tools.upsert_catalog_row),
 ]
 
 
-@pytest.mark.parametrize(("tool_name", "tool_func"), PLANNED_TOOL_CASES)
-async def test_planned_tools_return_success_envelope(
+@pytest.mark.parametrize(("tool_name", "tool_func"), ALL_TOOL_CASES)
+async def test_tools_return_success_envelope(
     monkeypatch: pytest.MonkeyPatch,
     tool_name: str,
     tool_func: Callable[..., Any],
@@ -164,6 +169,7 @@ async def test_planned_tools_return_success_envelope(
 
     awaited = service_double.awaited_mocks()
     assert awaited, f"{tool_name} did not call the service layer"
+
     _, service_mock = awaited[0]
     call_kwargs = service_mock.await_args.kwargs
     for key in ("search_api_key", "embedding_api_key"):
@@ -175,8 +181,10 @@ async def test_planned_tools_return_success_envelope(
 @pytest.mark.parametrize(
     ("tool_name", "tool_func"),
     [
-        ("get_resource", tools.get_resource),
         ("create_resource", tools.create_resource),
+        ("get_resource", tools.get_resource),
+        ("search", tools.search),
+        ("test_connection", tools.test_connection),
     ],
 )
 async def test_tools_return_failure_envelope_when_service_raises(
@@ -198,7 +206,7 @@ async def test_tools_return_failure_envelope_when_service_raises(
     assert awaited, f"{tool_name} did not call the service layer"
 
 
-async def test_test_connection_returns_success_envelope(
+async def test_test_connection_unwraps_secret_values(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     service_double = ServiceDouble(
@@ -226,37 +234,16 @@ async def test_test_connection_returns_success_envelope(
 
     awaited = service_double.awaited_mocks()
     assert awaited
+
     _, service_mock = awaited[0]
     call_kwargs = service_mock.await_args.kwargs
     assert call_kwargs["search_api_key"] == "search-key"
     assert call_kwargs["embedding_api_key"] == "embedding-key"
 
 
-async def test_test_connection_returns_failure_envelope(
+async def test_search_passes_query_and_returns_paged_result(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    service_double = ServiceDouble(
-        side_effect=RuntimeError(
-            "Connection test failed; update the Azure Search API key."
-        )
-    )
-    monkeypatch.setattr(tools, "service", service_double)
-
-    result = await tools.test_connection(
-        search_endpoint="https://search.example.test",
-        embedding_endpoint="https://embedding.example.test/openai/deployments/e/embeddings",
-        search_api_key=_secret("bad-search-key"),
-        embedding_api_key=_secret("embedding-key"),
-    )
-
-    assert result["status"] == "failed"
-    assert (
-        result["message"]
-        == "Connection test failed; update the Azure Search API key."
-    )
-
-
-async def test_search_returns_success_envelope(monkeypatch: pytest.MonkeyPatch) -> None:
     service_double = ServiceDouble(
         return_value={
             "matches": {
@@ -286,23 +273,8 @@ async def test_search_returns_success_envelope(monkeypatch: pytest.MonkeyPatch) 
 
     awaited = service_double.awaited_mocks()
     assert awaited
+
     _, service_mock = awaited[0]
     call_kwargs = service_mock.await_args.kwargs
     assert call_kwargs["search_api_key"] == "search-key"
     assert call_kwargs["query"] == "policy"
-
-
-async def test_search_returns_failure_envelope(monkeypatch: pytest.MonkeyPatch) -> None:
-    service_double = ServiceDouble(
-        side_effect=ValueError("Search failed; provide a non-empty query.")
-    )
-    monkeypatch.setattr(tools, "service", service_double)
-
-    result = await tools.search(
-        search_endpoint="https://search.example.test",
-        search_api_key=_secret("search-key"),
-        query=" ",
-    )
-
-    assert result["status"] == "failed"
-    assert result["message"] == "Search failed; provide a non-empty query."

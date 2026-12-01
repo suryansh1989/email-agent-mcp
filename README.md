@@ -55,8 +55,7 @@ transport, listening on `8000` at `/mcp`.
 | `embed_text` | Embeds text with the configured embeddings endpoint and returns safe metadata. Use to validate embedding behavior without exposing secrets or full vectors. |
 | `create_resource` | Creates one RFI catalog row with embedded metadata in Azure AI Search. Use for first-time catalog ingestion when the document row should not already exist. |
 | `upsert_catalog_row` | Creates or updates one RFI catalog row with embedded metadata in Azure AI Search. Use when catalog metadata may already exist and should be replaced safely. |
-| `deactivate_document` | Marks Azure AI Search rows for one document inactive without deleting them. Use to retire a source document while preserving indexed metadata. |
-| `delete_document_rows` | Deletes or deactivates Azure AI Search rows for one document from the RFI index. Use when a source document should be removed from active search results. |
+| `delete_document_rows` | Deactivates or hard-deletes all Azure AI Search rows for one document id. Use to remove catalog and chunk rows when source content is withdrawn or reingested. |
 
 ## Authentication
 

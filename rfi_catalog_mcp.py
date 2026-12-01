@@ -28,7 +28,7 @@ def _success(payload: dict[str, Any]) -> dict[str, Any]:
 def _error(exc: Exception) -> dict[str, Any]:
     message = str(exc).strip().splitlines()[0] if str(exc).strip() else ""
     if not message:
-        message = "Operation failed; check the datasource parameters and try again."
+        message = "Operation failed; check the datasource parameters and try again"
     if message[-1:] not in {".", "!", "?"}:
         message = f"{message}."
     return fit_result({"status": "failed", "message": message})
@@ -232,6 +232,47 @@ async def search(
 
 
 @mcp.tool(
+    name="embed_text",
+    title="Embed Text",
+    description=(
+        "Embeds text with the configured embeddings endpoint and returns safe metadata. "
+        "Use to validate embedding behavior without exposing secrets or full vectors."
+    ),
+)
+async def embed_text(
+    embedding_endpoint: str = Field(..., description="Supplied by the platform; omit."),
+    embedding_api_key: SecretStr = Field(
+        ...,
+        description="Supplied by the platform; omit.",
+        json_schema_extra=_SECRET_SCHEMA,
+    ),
+    text: str = Field(..., description="Text to embed."),
+    embedding_api_version: str = Field(
+        "2024-06-01", description="Supplied by the platform; omit."
+    ),
+    embedding_auth_header: str = Field(
+        "Ocp-Apim-Subscription-Key",
+        description="Supplied by the platform; omit.",
+    ),
+    max_text_chars: int = Field(8000, description="Maximum input text characters."),
+    timeout_seconds: int = Field(30, description="Request timeout in seconds."),
+) -> dict[str, Any]:
+    try:
+        result = await service.embed_text(
+            embedding_endpoint=embedding_endpoint,
+            embedding_api_version=embedding_api_version,
+            embedding_auth_header=embedding_auth_header,
+            embedding_api_key=embedding_api_key.get_secret_value(),
+            text=text,
+            max_text_chars=max_text_chars,
+            timeout_seconds=timeout_seconds,
+        )
+        return _success(result)
+    except Exception as exc:
+        return _error(exc)
+
+
+@mcp.tool(
     name="create_resource",
     title="Create Resource",
     description=(
@@ -315,14 +356,14 @@ async def create_resource(
 
 
 @mcp.tool(
-    name="upsert_resource",
-    title="Upsert Resource",
+    name="upsert_catalog_row",
+    title="Upsert Catalog Row",
     description=(
         "Creates or updates one RFI catalog row with embedded metadata in Azure AI Search. "
         "Use when catalog metadata may already exist and should be replaced safely."
     ),
 )
-async def upsert_resource(
+async def upsert_catalog_row(
     search_endpoint: str = Field(..., description="Supplied by the platform; omit."),
     embedding_endpoint: str = Field(..., description="Supplied by the platform; omit."),
     search_api_key: SecretStr = Field(
@@ -369,7 +410,7 @@ async def upsert_resource(
     timeout_seconds: int = Field(30, description="Request timeout in seconds."),
 ) -> dict[str, Any]:
     try:
-        result = await service.upsert_resource(
+        result = await service.upsert_catalog_row(
             search_endpoint=search_endpoint,
             embedding_endpoint=embedding_endpoint,
             search_index_name=search_index_name,
@@ -398,74 +439,40 @@ async def upsert_resource(
 
 
 @mcp.tool(
-    name="deactivate_document",
-    title="Deactivate Document",
+    name="delete_document_rows",
+    title="Delete Document Rows",
     description=(
-        "Marks Azure AI Search rows for a document inactive without deleting them. "
-        "Use to remove a document from active RFI retrieval while preserving index rows."
+        "Deactivates or hard-deletes all Azure AI Search rows for one document id. "
+        "Use to remove catalog and chunk rows for a document without exposing embeddings."
     ),
 )
-async def deactivate_document(
+async def delete_document_rows(
     search_endpoint: str = Field(..., description="Supplied by the platform; omit."),
     search_api_key: SecretStr = Field(
         ...,
         description="Supplied by the platform; omit.",
         json_schema_extra=_SECRET_SCHEMA,
     ),
-    document_id: str = Field(..., description="Document id whose rows are deactivated."),
+    document_id: str = Field(..., description="Document id whose rows will change."),
     search_index_name: str = Field(
         "rfi-articles", description="Supplied by the platform; omit."
     ),
     search_api_version: str = Field(
         "2024-07-01", description="Supplied by the platform; omit."
     ),
+    hard_delete: bool = Field(False, description="Delete rows instead of deactivating."),
+    batch_size: int = Field(100, description="Rows per mutation batch."),
     timeout_seconds: int = Field(30, description="Request timeout in seconds."),
 ) -> dict[str, Any]:
     try:
-        result = await service.deactivate_document(
+        result = await service.delete_document_rows(
             search_endpoint=search_endpoint,
-            search_index_name=search_index_name,
-            search_api_version=search_api_version,
             search_api_key=search_api_key.get_secret_value(),
             document_id=document_id,
-            timeout_seconds=timeout_seconds,
-        )
-        return _success(result)
-    except Exception as exc:
-        return _error(exc)
-
-
-@mcp.tool(
-    name="delete_document",
-    title="Delete Document",
-    description=(
-        "Deletes Azure AI Search rows for one document from the RFI index. "
-        "Use only when rows should be permanently removed rather than marked inactive."
-    ),
-)
-async def delete_document(
-    search_endpoint: str = Field(..., description="Supplied by the platform; omit."),
-    search_api_key: SecretStr = Field(
-        ...,
-        description="Supplied by the platform; omit.",
-        json_schema_extra=_SECRET_SCHEMA,
-    ),
-    document_id: str = Field(..., description="Document id whose rows are deleted."),
-    search_index_name: str = Field(
-        "rfi-articles", description="Supplied by the platform; omit."
-    ),
-    search_api_version: str = Field(
-        "2024-07-01", description="Supplied by the platform; omit."
-    ),
-    timeout_seconds: int = Field(30, description="Request timeout in seconds."),
-) -> dict[str, Any]:
-    try:
-        result = await service.delete_document(
-            search_endpoint=search_endpoint,
             search_index_name=search_index_name,
             search_api_version=search_api_version,
-            search_api_key=search_api_key.get_secret_value(),
-            document_id=document_id,
+            hard_delete=hard_delete,
+            batch_size=batch_size,
             timeout_seconds=timeout_seconds,
         )
         return _success(result)
